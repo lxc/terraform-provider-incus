@@ -38,7 +38,22 @@ resource "incus_image" "alpine" {
     description = "Alpine Linux Edge"
   }
 }
+```
 
+## Image from local file Example
+
+```hcl
+resource "incus_image" "custom" {
+  source_file = {
+    data_path     = "/path/to/rootfs.squashfs"
+    metadata_path = "/path/to/metadata.tar.xz"
+  }
+
+  alias {
+    name        = "custom"
+    description = "Custom image built locally"
+  }
+}
 ```
 
 ## Argument Reference
@@ -85,7 +100,7 @@ The `source_instance` block supports:
 The `alias` block supports:
 
 * `name` - **Required** - The name of the alias.
-* `description` - *Optional* - A description for the alias.
+* `description` - *Optional* - A description for the alias. Defaults to an empty string.
 
 ## Attribute Reference
 
