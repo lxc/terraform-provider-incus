@@ -176,7 +176,7 @@ func TestAccImage_addRemoveAlias(t *testing.T) {
 		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccImage_alias(alias1),
+				Config: testAccImage_alias(alias1, alias1),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("incus_image.img2", "source_image.remote", "images"),
 					resource.TestCheckResourceAttr("incus_image.img2", "source_image.name", "alpine/edge"),
@@ -186,6 +186,15 @@ func TestAccImage_addRemoveAlias(t *testing.T) {
 						"description": alias1,
 					}),
 					resource.TestCheckResourceAttr("incus_image.img2", "copied_aliases.#", "0"),
+				),
+			},
+			{
+				Config: testAccImage_alias(alias1, "updated"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckTypeSetElemNestedAttrs("incus_image.img2", "alias.*", map[string]string{
+						"name":        alias1,
+						"description": "updated",
+					}),
 				),
 			},
 			{
@@ -206,7 +215,7 @@ func TestAccImage_addRemoveAlias(t *testing.T) {
 				),
 			},
 			{
-				Config: testAccImage_alias(alias2),
+				Config: testAccImage_alias(alias2, alias2),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("incus_image.img2", "source_image.remote", "images"),
 					resource.TestCheckResourceAttr("incus_image.img2", "source_image.name", "alpine/edge"),
@@ -396,10 +405,12 @@ func TestAccImage_sourceFileSplitImage(t *testing.T) {
 					resource.TestCheckResourceAttr("incus_image.from_file", "source_file.metadata_path", targetMetadata),
 					resource.TestCheckResourceAttr("incus_image.from_file", "alias.#", "2"),
 					resource.TestCheckTypeSetElemNestedAttrs("incus_image.from_file", "alias.*", map[string]string{
-						"name": alias1,
+						"name":        alias1,
+						"description": alias1,
 					}),
 					resource.TestCheckTypeSetElemNestedAttrs("incus_image.from_file", "alias.*", map[string]string{
-						"name": alias2,
+						"name":        alias2,
+						"description": "",
 					}),
 					resource.TestCheckResourceAttr("incus_image.from_file", "copied_aliases.#", "0"),
 				),
@@ -443,10 +454,12 @@ func TestAccImage_sourceFileUnifiedImage(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("incus_image.from_file", "source_file.data_path", targetData+".tar.gz"),
 					resource.TestCheckTypeSetElemNestedAttrs("incus_image.from_file", "alias.*", map[string]string{
-						"name": alias1,
+						"name":        alias1,
+						"description": alias1,
 					}),
 					resource.TestCheckTypeSetElemNestedAttrs("incus_image.from_file", "alias.*", map[string]string{
-						"name": alias2,
+						"name":        alias2,
+						"description": "",
 					}),
 					resource.TestCheckResourceAttr("incus_image.from_file", "copied_aliases.#", "0"),
 				),
@@ -502,7 +515,7 @@ resource "incus_image" "img2" {
 	`, alias1, alias1, alias2, alias2)
 }
 
-func testAccImage_alias(alias string) string {
+func testAccImage_alias(alias, description string) string {
 	return fmt.Sprintf(`
 resource "incus_image" "img2" {
   alias {
@@ -516,7 +529,7 @@ resource "incus_image" "img2" {
     copy_aliases = false
   }
 }
-	`, alias, alias)
+	`, alias, description)
 }
 
 func testAccImage_aliasExists1(alias string) string {
@@ -797,7 +810,8 @@ resource "incus_image" "from_file" {
   }
 
   alias {
-    name = "%[4]s"
+    name        = "%[4]s"
+    description = "%[4]s"
   }
 
   alias {
@@ -853,7 +867,8 @@ resource "incus_image" "from_file" {
   }
 
   alias {
-    name = "%[2]s"
+    name        = "%[2]s"
+    description = "%[2]s"
   }
 
   alias {
