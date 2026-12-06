@@ -390,6 +390,12 @@ func (r ImageResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		}
 	}
 
+	err = applyImageAliasDescriptions(server, imageFingerprint, newImageAliases)
+	if err != nil {
+		resp.Diagnostics.AddError(fmt.Sprintf("Failed to update alias descriptions for cached image with fingerprint %q", imageFingerprint), err.Error())
+		return
+	}
+
 	// Update Terraform state.
 	diags = r.SyncState(ctx, &resp.State, server, plan)
 	resp.Diagnostics.Append(diags...)
@@ -631,6 +637,12 @@ func (r ImageResource) createImageFromSourceFile(ctx context.Context, resp *reso
 
 	plan.CopiedAliases = basetypes.NewSetNull(basetypes.StringType{})
 
+	err = applyImageAliasDescriptions(server, fingerprint, imageAliases)
+	if err != nil {
+		resp.Diagnostics.AddError(fmt.Sprintf("Failed to update alias descriptions for image with fingerprint %q", fingerprint), err.Error())
+	}
+
+	// Save state even on error, so Terraform marks the image as tainted.
 	diags = r.SyncState(ctx, &resp.State, server, *plan)
 	resp.Diagnostics.Append(diags...)
 }
@@ -995,6 +1007,23 @@ func checkImageAliasesExist(server incus.InstanceServer, imageAliases []api.Imag
 		if aliasTarget != nil {
 			diags.AddError(fmt.Sprintf("Image alias %q already exists", imageAlias.Name), "")
 			return diags
+		}
+	}
+
+	return nil
+}
+
+// applyImageAliasDescriptions sets alias descriptions explicitly.
+func applyImageAliasDescriptions(server incus.InstanceServer, fingerprint string, imageAliases []api.ImageAlias) error {
+	for _, imageAlias := range imageAliases {
+		aliasPut := api.ImageAliasesEntryPut{
+			Description: imageAlias.Description,
+			Target:      fingerprint,
+		}
+
+		err := server.UpdateImageAlias(imageAlias.Name, aliasPut, "")
+		if err != nil {
+			return fmt.Errorf("Failed to update alias %q: %w", imageAlias.Name, err)
 		}
 	}
 
