@@ -6,6 +6,7 @@ import (
 
 	petname "github.com/dustinkirkland/golang-petname"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/lxc/terraform-provider-incus/internal/acctest"
 )
@@ -243,6 +244,19 @@ func TestAccStoragePool_target(t *testing.T) {
 					resource.TestCheckResourceAttr("incus_storage_pool.storage_pool1", "driver", driverName),
 					resource.TestCheckResourceAttr("incus_storage_pool.storage_pool1", "description", "clustered storage pool description"),
 				),
+			},
+			{
+				ResourceName:    "incus_storage_pool.storage_pool1_per_node[0]",
+				ImportState:     true,
+				ImportStateKind: resource.ImportBlockWithID,
+				ImportStateIdFunc: func(s *terraform.State) (string, error) {
+					pool, ok := s.RootModule().Resources["incus_storage_pool.storage_pool1_per_node.0"]
+					if !ok {
+						return "", fmt.Errorf("Storage pool %q not found in state", poolName)
+					}
+
+					return fmt.Sprintf("%s,target=%s", poolName, pool.Primary.Attributes["target"]), nil
+				},
 			},
 		},
 	})
