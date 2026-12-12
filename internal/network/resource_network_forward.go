@@ -3,6 +3,7 @@ package network
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -381,7 +382,7 @@ func (r *NetworkForwardResource) SyncState(ctx context.Context, tfState *tfsdk.S
 		)}
 	}
 
-	ports, diags := ToNetworkForwardPortSetType(ctx, networkForward.Ports)
+	ports, diags := ToNetworkForwardPortSetType(ctx, networkForward.Ports, m.Ports)
 	if diags.HasError() {
 		return diags
 	}
@@ -398,7 +399,7 @@ func (r *NetworkForwardResource) SyncState(ctx context.Context, tfState *tfsdk.S
 	return tfState.Set(ctx, &m)
 }
 
-func ToNetworkForwardPortSetType(ctx context.Context, ports []api.NetworkForwardPort) (types.Set, diag.Diagnostics) {
+func ToNetworkForwardPortSetType(ctx context.Context, ports []api.NetworkForwardPort, modelPorts types.Set) (types.Set, diag.Diagnostics) {
 	portObjectType := getPortObjectType()
 	nilSet := types.SetNull(portObjectType)
 
@@ -406,6 +407,7 @@ func ToNetworkForwardPortSetType(ctx context.Context, ports []api.NetworkForward
 		return nilSet, nil
 	}
 
+	modelElements := modelPorts.Elements()
 	portList := make([]attr.Value, 0, len(ports))
 	for _, port := range ports {
 		portMap := map[string]attr.Value{
@@ -414,6 +416,21 @@ func ToNetworkForwardPortSetType(ctx context.Context, ports []api.NetworkForward
 			"listen_port":    types.StringValue(port.ListenPort),
 			"target_port":    types.StringValue(port.TargetPort),
 			"target_address": types.StringValue(port.TargetAddress),
+		}
+
+		// Incus returns an empty string for both omitted and explicitly empty descriptions.
+		if port.Description == "" && len(modelElements) > 0 {
+			portMap["description"] = types.StringNull()
+			nullDescriptionPort, diags := types.ObjectValue(portObjectType.AttrTypes, portMap)
+			if diags.HasError() {
+				return nilSet, diags
+			}
+
+			if slices.ContainsFunc(modelElements, nullDescriptionPort.Equal) {
+				portList = append(portList, nullDescriptionPort)
+				continue
+			}
+			portMap["description"] = types.StringValue("")
 		}
 
 		portObject, diags := types.ObjectValue(portObjectType.AttrTypes, portMap)

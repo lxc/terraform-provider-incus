@@ -30,40 +30,59 @@ func TestAccNetworkForward_basic(t *testing.T) {
 }
 
 func TestAccNetworkForward_Ports(t *testing.T) {
-	networkName := getNetworkName()
+	for _, tt := range []struct {
+		name         string
+		description1 string
+		description2 string
+		expected1    string
+		expected2    string
+	}{
+		{name: "null", description1: "null", description2: "null"},
+		{name: "empty", description1: `""`, description2: `""`},
+		{name: "nonempty", description1: `"SSH"`, description2: `"HTTP"`, expected1: "SSH", expected2: "HTTP"},
+		{name: "mixed", description1: "null", description2: `""`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			networkName := getNetworkName()
 
-	entry1 := map[string]string{
-		"description":    "SSH",
-		"protocol":       "tcp",
-		"listen_port":    "22",
-		"target_port":    "2022",
-		"target_address": "10.150.19.112",
+			entry1 := map[string]string{
+				"description":    tt.expected1,
+				"protocol":       "tcp",
+				"listen_port":    "22",
+				"target_port":    "2022",
+				"target_address": "10.150.19.112",
+			}
+
+			entry2 := map[string]string{
+				"description":    tt.expected2,
+				"protocol":       "udp",
+				"listen_port":    "80",
+				"target_port":    "8080",
+				"target_address": "10.150.19.112",
+			}
+
+			config := testAccNetworkForward_withPorts(networkName, tt.description1, tt.description2)
+
+			resource.Test(t, resource.TestCase{
+				PreCheck:                 func() { acctest.PreCheck(t) },
+				ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+				Steps: []resource.TestStep{
+					{
+						Config: config,
+						Check: resource.ComposeTestCheckFunc(
+							resource.TestCheckResourceAttr("incus_network_forward.forward", "listen_address", "10.150.19.10"),
+							resource.TestCheckResourceAttr("incus_network_forward.forward", "description", "Network Forward"),
+							resource.TestCheckResourceAttr("incus_network_forward.forward", "config.target_address", "10.150.19.111"),
+							resource.TestCheckTypeSetElemNestedAttrs("incus_network_forward.forward", "ports.*", entry1),
+							resource.TestCheckTypeSetElemNestedAttrs("incus_network_forward.forward", "ports.*", entry2),
+						),
+					},
+					{Config: config, PlanOnly: true},
+					{Config: config, PlanOnly: true},
+				},
+			})
+		})
 	}
-
-	entry2 := map[string]string{
-		"description":    "HTTP",
-		"protocol":       "tcp",
-		"listen_port":    "80",
-		"target_port":    "8080",
-		"target_address": "10.150.19.112",
-	}
-
-	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acctest.PreCheck(t) },
-		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{
-				Config: testAccNetworkForward_withPorts(networkName),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("incus_network_forward.forward", "listen_address", "10.150.19.10"),
-					resource.TestCheckResourceAttr("incus_network_forward.forward", "description", "Network Forward"),
-					resource.TestCheckResourceAttr("incus_network_forward.forward", "config.target_address", "10.150.19.111"),
-					resource.TestCheckTypeSetElemNestedAttrs("incus_network_forward.forward", "ports.*", entry1),
-					resource.TestCheckTypeSetElemNestedAttrs("incus_network_forward.forward", "ports.*", entry2),
-				),
-			},
-		},
-	})
 }
 
 func testAccNetworkForward(networkName string) string {
@@ -91,7 +110,7 @@ resource "incus_network_forward" "forward" {
 `, networkName)
 }
 
-func testAccNetworkForward_withPorts(networkName string) string {
+func testAccNetworkForward_withPorts(networkName string, description1 string, description2 string) string {
 	return fmt.Sprintf(`
 resource "incus_network" "forward" {
   name = "%s"
@@ -115,22 +134,22 @@ resource "incus_network_forward" "forward" {
 
   ports = [
     {
-      description    = "SSH"
+      description    = %[2]s
       protocol       = "tcp"
       listen_port    = "22"
       target_port    = "2022"
       target_address = "10.150.19.112"
     },
     {
-      description    = "HTTP"
-      protocol       = "tcp"
+      description    = %[3]s
+      protocol       = "udp"
       listen_port    = "80"
       target_port    = "8080"
       target_address = "10.150.19.112"
     }
   ]
 }
-`, networkName)
+`, networkName, description1, description2)
 }
 
 func getNetworkName() string {
