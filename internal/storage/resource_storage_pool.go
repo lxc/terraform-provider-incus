@@ -308,6 +308,7 @@ func (r StoragePoolResource) ImportState(ctx context.Context, req resource.Impor
 	meta := common.ImportMetadata{
 		ResourceName:   "storage_pool",
 		RequiredFields: []string{"name"},
+		AllowedOptions: []string{"target"},
 	}
 
 	fields, diag := meta.ParseImportID(req.ID)
@@ -356,6 +357,8 @@ func (r StoragePoolResource) SyncState(ctx context.Context, tfState *tfsdk.State
 	// by the API also for requests using target.
 	if m.Target.IsUnknown() || m.Target.IsNull() {
 		m.Description = types.StringValue(pool.Description)
+	} else {
+		m.Description = types.StringValue("")
 	}
 
 	if respDiags.HasError() {
