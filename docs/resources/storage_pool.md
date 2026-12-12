@@ -76,8 +76,7 @@ Import ID syntax: `[<remote>:][<project>/]<name>`
 * `<remote>` - *Optional* - Remote name.
 * `<project>` - *Optional* - Project name.
 * `<name>` - **Required** - Storage pool name.
-
--> Clustered storage pools cannot be imported.
+* `target=<member>` - *Optional* - Cluster node name.
 
 ### Import example
 
@@ -99,6 +98,52 @@ resource "incus_storage_pool" "mypool" {
 import {
   to = incus_storage_pool.mypool
   id = "proj/pool1"
+}
+```
+
+### Cluster import example
+
+Example using terraform import command:
+
+```shell
+terraform import incus_storage_pool.mypool_node1 pool1,target=node1
+terraform import incus_storage_pool.mypool_node2 pool1,target=node2
+terraform import incus_storage_pool.mypool pool1
+```
+
+Example using the import block (only available in Terraform v1.5.0 and later):
+
+```hcl
+resource "incus_storage_pool" "mypool_node1" {
+  name   = "pool1"
+  driver = "zfs"
+  target = "node1"
+}
+
+import {
+  to = incus_storage_pool.mypool_node1
+  id = "pool1,target=node1"
+}
+
+resource "incus_storage_pool" "mypool_node2" {
+  name   = "pool1"
+  driver = "zfs"
+  target = "node2"
+}
+
+import {
+  to = incus_storage_pool.mypool_node2
+  id = "pool1,target=node2"
+}
+
+resource "incus_storage_pool" "mypool" {
+  name   = "pool1"
+  driver = "zfs"
+}
+
+import {
+  to = incus_storage_pool.mypool
+  id = "pool1"
 }
 ```
 
