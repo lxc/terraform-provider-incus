@@ -460,6 +460,26 @@ func TestAccStorageVolume_fileUploadContent(t *testing.T) {
 	})
 }
 
+func TestAccStorageVolume_fileUploadContentBase64(t *testing.T) {
+	poolName := petname.Generate(2, "-")
+	volumeName := petname.Generate(2, "-")
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccStorageVolume_fileUploadContentBase64(poolName, volumeName),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("incus_storage_volume.volume1", "file.#", "1"),
+					resource.TestCheckResourceAttr("incus_storage_volume.volume1", "file.0.content_base64", "H4sA/wo="),
+					resource.TestCheckResourceAttr("incus_storage_volume.volume1", "file.0.target_path", "/foo/bar.bin"),
+				),
+			},
+		},
+	})
+}
+
 func TestAccStorageVolume_fileUploadSource(t *testing.T) {
 	poolName := petname.Generate(2, "-")
 	volumeName := petname.Generate(2, "-")
@@ -788,6 +808,27 @@ resource "incus_storage_volume" "volume1" {
   name = "%[2]s"
   pool = incus_storage_pool.pool1.name
 
+}
+	`, poolName, volumeName)
+}
+
+func testAccStorageVolume_fileUploadContentBase64(poolName, volumeName string) string {
+	return fmt.Sprintf(`
+resource "incus_storage_pool" "pool1" {
+  name   = "%[1]s"
+  driver = "dir"
+}
+
+resource "incus_storage_volume" "volume1" {
+  name = "%[2]s"
+  pool = incus_storage_pool.pool1.name
+
+  file {
+    content_base64     = "H4sA/wo="
+    target_path        = "/foo/bar.bin"
+    mode               = "0644"
+    create_directories = true
+  }
 }
 	`, poolName, volumeName)
 }

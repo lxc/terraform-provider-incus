@@ -1,6 +1,8 @@
 package instance_test
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -838,6 +840,47 @@ func TestAccInstance_fileUploadContent(t *testing.T) {
 					resource.TestCheckResourceAttr("incus_instance.instance1", "file.0.target_path", "/foo/bar.txt"),
 					resource.TestCheckResourceAttr("incus_instance.instance1", "file.0.create_directories", "false"),
 				),
+			},
+		},
+	})
+}
+
+func TestAccInstance_fileUploadContentBase64(t *testing.T) {
+	instanceName := petname.Generate(2, "-")
+
+	// Neither value is valid UTF-8.
+	content1 := []byte{0x1f, 0x8b, 0x00, 0xff, 0x0a}
+	content2 := []byte{0x1f, 0x8b, 0x00, 0xfe, 0x0a}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config:      testAccInstance_fileUploadContentBase64(instanceName, `content_base64 = "not base64"`, nil),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile("Invalid base64 value"),
+			},
+			{
+				Config:      testAccInstance_fileUploadContentBase64(instanceName, "content_base64 = \"SGVsbG8=\"\ncontent = \"Hello\"", nil),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile("Invalid Attribute Combination"),
+			},
+			{
+				Config: testAccInstance_fileUploadContentBase64(instanceName, fmt.Sprintf("content_base64 = %q", base64.StdEncoding.EncodeToString(content1)), content1),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("incus_instance.instance1", "file.#", "1"),
+					resource.TestCheckResourceAttr("incus_instance.instance1", "file.0.content_base64", base64.StdEncoding.EncodeToString(content1)),
+					resource.TestCheckNoResourceAttr("incus_instance.instance1", "file.0.content"),
+				),
+			},
+			{
+				Config: testAccInstance_fileUploadContentBase64(instanceName, fmt.Sprintf("content_base64 = %q", base64.StdEncoding.EncodeToString(content2)), content2),
+				Check:  resource.TestCheckResourceAttr("incus_instance.instance1", "file.0.content_base64", base64.StdEncoding.EncodeToString(content2)),
+			},
+			{
+				Config: testAccInstance_fileUploadContentBase64(instanceName, `content = "Hello"`, []byte("Hello")),
+				Check:  resource.TestCheckNoResourceAttr("incus_instance.instance1", "file.0.content_base64"),
 			},
 		},
 	})
@@ -2093,6 +2136,29 @@ resource "incus_instance" "instance1" {
   }
 }
 	`, name, acctest.TestImage)
+}
+
+func testAccInstance_fileUploadContentBase64(name string, content string, expected []byte) string {
+	return fmt.Sprintf(`
+resource "incus_instance" "instance1" {
+  name  = "%s"
+  image = "%s"
+
+  file {
+    %s
+    target_path        = "/foo/bar.bin"
+    mode               = "0644"
+    create_directories = true
+  }
+
+  # Fails the apply if the uploaded bytes differ.
+  exec = {
+    "verify" = {
+      command = ["sh", "-c", "echo '%x  /foo/bar.bin' | sha256sum -c"]
+    }
+  }
+}
+	`, name, acctest.TestImage, content, sha256.Sum256(expected))
 }
 
 func testAccInstance_fileUploadContent_VM(name string) string {

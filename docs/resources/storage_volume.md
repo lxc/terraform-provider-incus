@@ -104,11 +104,15 @@ The `file` block supports:
 * `target_path` - **Required** - The absolute path of the file on the volume,
   including the filename.
 
-* `content` - *Optional* - The *contents* of the file. Mutually exclusive with `source_path`.
+* `content` - *Optional* - The *contents* of the file. Mutually exclusive with `content_base64` and `source_path`.
   Use the `file()` function to read in the content of a file from disk.
 
+* `content_base64` - *Optional* - The base64-encoded *contents* of the file, decoded before upload.
+  Mutually exclusive with `content` and `source_path`. Use this for binary content, for example with
+  the `filebase64()` function.
+
 * `source_path` - *Optional* - The source path to a file to
-  copy to the volume. Mutually exclusive with `content`.
+  copy to the volume. Mutually exclusive with `content` and `content_base64`.
 
 * `uid` - *Optional* - The UID of the file. Must be an unquoted integer.
 

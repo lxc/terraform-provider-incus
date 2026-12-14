@@ -1,7 +1,9 @@
 package common
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -20,6 +22,7 @@ import (
 
 type InstanceFileModel struct {
 	Content       types.String `tfsdk:"content"`
+	ContentBase64 types.String `tfsdk:"content_base64"`
 	SourcePath    types.String `tfsdk:"source_path"`
 	TargetPath    types.String `tfsdk:"target_path"`
 	UserID        types.Int64  `tfsdk:"uid"`
@@ -68,10 +71,15 @@ func InstanceFileDelete(server incus.InstanceServer, instanceName string, target
 // InstanceFileUpload uploads a file to an instance.
 func InstanceFileUpload(server incus.InstanceServer, instanceName string, file InstanceFileModel) error {
 	content := file.Content.ValueString()
+	contentBase64 := file.ContentBase64.ValueString()
 	sourcePath := file.SourcePath.ValueString()
 
 	if content != "" && sourcePath != "" {
 		return fmt.Errorf("File %q and %q are mutually exclusive.", "content", "source_path")
+	}
+
+	if contentBase64 != "" && (content != "" || sourcePath != "") {
+		return fmt.Errorf("File %q is mutually exclusive with %q and %q.", "content_base64", "content", "source_path")
 	}
 
 	targetPath := file.TargetPath.ValueString()
@@ -103,6 +111,16 @@ func InstanceFileUpload(server incus.InstanceServer, instanceName string, file I
 	// If content was specified, read the string.
 	if content != "" {
 		args.Content = strings.NewReader(content)
+	}
+
+	// If base64 content was specified, decode it.
+	if contentBase64 != "" {
+		decoded, err := base64.StdEncoding.DecodeString(contentBase64)
+		if err != nil {
+			return fmt.Errorf("Failed to decode %q: %v", "content_base64", err)
+		}
+
+		args.Content = bytes.NewReader(decoded)
 	}
 
 	// If a source was specified, read the contents of the source file.
@@ -242,10 +260,15 @@ func VolumeFileDelete(server incus.InstanceServer, pool, volumeType, volumeName,
 // VolumeFileUpload uploads a file to a storage volume.
 func VolumeFileUpload(server incus.InstanceServer, pool, volumeType, volumeName string, file InstanceFileModel) error {
 	content := file.Content.ValueString()
+	contentBase64 := file.ContentBase64.ValueString()
 	sourcePath := file.SourcePath.ValueString()
 
 	if content != "" && sourcePath != "" {
 		return fmt.Errorf("File %q and %q are mutually exclusive.", "content", "source_path")
+	}
+
+	if contentBase64 != "" && (content != "" || sourcePath != "") {
+		return fmt.Errorf("File %q is mutually exclusive with %q and %q.", "content_base64", "content", "source_path")
 	}
 
 	targetPath := file.TargetPath.ValueString()
@@ -277,6 +300,16 @@ func VolumeFileUpload(server incus.InstanceServer, pool, volumeType, volumeName 
 	// If content was specified, read the string.
 	if content != "" {
 		args.Content = strings.NewReader(content)
+	}
+
+	// If base64 content was specified, decode it.
+	if contentBase64 != "" {
+		decoded, err := base64.StdEncoding.DecodeString(contentBase64)
+		if err != nil {
+			return fmt.Errorf("Failed to decode %q: %v", "content_base64", err)
+		}
+
+		args.Content = bytes.NewReader(decoded)
 	}
 
 	// If a source was specified, read the contents of the source file.
@@ -350,21 +383,9 @@ func volumeRecursiveMkdir(server incus.InstanceServer, pool, volumeType, volumeN
 
 // HasFileContentChanged determines if the content or source path of the new file differs from the corresponding old file.
 func HasFileContentChanged(newFile InstanceFileModel, oldFile InstanceFileModel) bool {
-	hasNewContent := !newFile.Content.IsNull()
-	hasOldContent := !oldFile.Content.IsNull()
-	hasNewSourcePath := !newFile.SourcePath.IsNull()
-	hasOldSourcePath := !oldFile.SourcePath.IsNull()
-
-	switch {
-	case hasNewContent && hasOldContent:
-		return newFile.Content.ValueString() != oldFile.Content.ValueString()
-	case hasNewSourcePath && hasOldSourcePath:
-		return newFile.SourcePath.ValueString() != oldFile.SourcePath.ValueString()
-	case (hasNewSourcePath && hasOldContent) || (hasNewContent && hasOldSourcePath):
-		return true
-	}
-
-	return false
+	return !newFile.Content.Equal(oldFile.Content) ||
+		!newFile.ContentBase64.Equal(oldFile.ContentBase64) ||
+		!newFile.SourcePath.Equal(oldFile.SourcePath)
 }
 
 // HasFilePermissionChanged determines if the mode, user ID, or group ID of the new file differs from the corresponding old file.
