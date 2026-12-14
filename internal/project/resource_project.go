@@ -3,6 +3,7 @@ package project
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -18,6 +19,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	incus "github.com/lxc/incus/v7/client"
 	"github.com/lxc/incus/v7/shared/api"
+	"github.com/lxc/incus/v7/shared/util"
 
 	"github.com/lxc/terraform-provider-incus/internal/common"
 	"github.com/lxc/terraform-provider-incus/internal/errors"
@@ -101,6 +103,87 @@ func (r *ProjectResource) Configure(_ context.Context, req resource.ConfigureReq
 	}
 
 	r.provider = provider
+}
+
+// ModifyPlan rejects feature changes that Incus doesn't allow on non-empty projects.
+func (r *ProjectResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	// If resource is being created or destroyed, req.State or req.Plan will be null.
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || r.provider == nil {
+		return
+	}
+
+	var state ProjectModel
+	var plan ProjectModel
+
+	diags := req.State.Get(ctx, &state)
+	resp.Diagnostics.Append(diags...)
+
+	diags = req.Plan.Get(ctx, &plan)
+	resp.Diagnostics.Append(diags...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if plan.Config.IsUnknown() || plan.Config.Equal(state.Config) || !plan.Name.Equal(state.Name) || !plan.Remote.Equal(state.Remote) {
+		return
+	}
+
+	userConfig, diags := common.ToConfigMap(ctx, plan.Config)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	projectName := state.Name.ValueString()
+	server, err := r.provider.InstanceServer(state.Remote.ValueString(), projectName, "")
+	if err != nil {
+		resp.Diagnostics.Append(errors.NewInstanceServerError(err))
+		return
+	}
+
+	project, _, err := server.GetProject(projectName)
+	if err != nil {
+		resp.Diagnostics.AddError(fmt.Sprintf("Failed to retrieve existing project %q", projectName), err.Error())
+		return
+	}
+
+	// Consider the project empty if it is only used by the default profile, like Incus does.
+	usedBy := len(project.UsedBy)
+	if usedBy == 0 || (usedBy == 1 && strings.Contains(project.UsedBy[0], "/profiles/default")) {
+		return
+	}
+
+	// Compare the config that Update would send against the current one, like Incus does.
+	config := common.MergeConfig(project.Config, userConfig, plan.ComputedKeys())
+	keys := map[string]bool{}
+	for k := range project.Config {
+		keys[k] = true
+	}
+
+	for k := range config {
+		keys[k] = true
+	}
+
+	for k := range keys {
+		if !strings.HasPrefix(k, "features.") || config[k] == project.Config[k] {
+			continue
+		}
+
+		if util.IsTrue(project.Config[k]) {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("config").AtMapKey(k),
+				fmt.Sprintf("Cannot update project %q", projectName),
+				fmt.Sprintf("Project feature %q cannot be disabled on non-empty projects", k),
+			)
+		} else if util.IsFalse(project.Config[k]) && k != "features.networks.zones" {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("config").AtMapKey(k),
+				fmt.Sprintf("Cannot update project %q", projectName),
+				fmt.Sprintf("Project feature %q cannot be enabled on non-empty projects", k),
+			)
+		}
+	}
 }
 
 func (r ProjectResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
