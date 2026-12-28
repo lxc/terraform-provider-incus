@@ -2,6 +2,7 @@ package common
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"strings"
 
@@ -35,4 +36,22 @@ func (v ArchitectureValidator) ValidateString(ctx context.Context, req validator
 	resp.Diagnostics.AddAttributeError(req.Path, "Invalid architecture",
 		v.Description(ctx),
 	)
+}
+
+// Base64Validator ensures the value is valid standard base64.
+type Base64Validator struct{}
+
+func (v Base64Validator) Description(ctx context.Context) string {
+	return "Value must be valid base64."
+}
+
+func (v Base64Validator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v Base64Validator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	_, err := base64.StdEncoding.DecodeString(req.ConfigValue.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid base64 value", err.Error())
+	}
 }

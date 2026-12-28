@@ -330,10 +330,14 @@ The `device` block supports:
 
 The `file` block supports:
 
-* `content` - **Required** unless source_path is used* - The *contents* of the file.
+* `content` - **Required** unless content_base64 or source_path is used* - The *contents* of the file.
   Use the `file()` function to read in the content of a file from disk.
 
-* `source_path` - **Required** unless content is used* - The source path to a file to
+* `content_base64` - **Required** unless content or source_path is used* - The base64-encoded
+  *contents* of the file, decoded before upload. Use this for binary content, for example with
+  the `filebase64()` function.
+
+* `source_path` - **Required** unless content or content_base64 is used* - The source path to a file to
   copy to the instance.
 
 * `target_path` - **Required** - The absolute path of the file on the instance,

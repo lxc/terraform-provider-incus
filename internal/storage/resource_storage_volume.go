@@ -222,6 +222,17 @@ func (r StorageVolumeResource) Schema(_ context.Context, _ resource.SchemaReques
 							Optional: true,
 						},
 
+						"content_base64": schema.StringAttribute{
+							Optional: true,
+							Validators: []validator.String{
+								common.Base64Validator{},
+								stringvalidator.ConflictsWith(
+									path.MatchRelative().AtParent().AtName("content"),
+									path.MatchRelative().AtParent().AtName("source_path"),
+								),
+							},
+						},
+
 						"source_path": schema.StringAttribute{
 							Optional: true,
 						},
