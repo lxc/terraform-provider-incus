@@ -2,6 +2,7 @@ package project_test
 
 import (
 	"fmt"
+	"regexp"
 	"testing"
 
 	petname "github.com/dustinkirkland/golang-petname"
@@ -137,6 +138,35 @@ func TestAccProject_forceDestroy(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("incus_project.project1", "name", projectName),
 					resource.TestCheckResourceAttr("incus_project.project1", "force_destroy", "true"),
+				),
+			},
+		},
+	})
+}
+
+func TestAccProject_updateFeaturesNonEmpty(t *testing.T) {
+	projectName := petname.Generate(2, "-")
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccProject_updateFeaturesNonEmpty(projectName, "false", "false"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("incus_project.project1", "config.features.storage.buckets", "false"),
+					resource.TestCheckResourceAttr("incus_profile.profile1", "project", projectName),
+				),
+			},
+			{
+				Config:      testAccProject_updateFeaturesNonEmpty(projectName, "true", "false"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`Project feature "features.storage.buckets" cannot be enabled on non-empty`),
+			},
+			{
+				Config: testAccProject_updateFeaturesNonEmpty(projectName, "false", "true"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("incus_project.project1", "config.features.networks.zones", "true"),
 				),
 			},
 		},
@@ -282,4 +312,21 @@ removed {
   }
 }
 `, name)
+}
+
+func testAccProject_updateFeaturesNonEmpty(name string, buckets string, zones string) string {
+	return fmt.Sprintf(`
+resource "incus_project" "project1" {
+  name = "%[1]s"
+  config = {
+	"features.storage.buckets" = %[2]s
+	"features.networks.zones"  = %[3]s
+  }
+}
+
+resource "incus_profile" "profile1" {
+  name    = "profile1"
+  project = incus_project.project1.name
+}
+`, name, buckets, zones)
 }
